@@ -50,6 +50,13 @@ export function generateColors(count) {
 export function createLineChartConfig(headers, rows, options = {}) {
   if (!headers?.length || !rows?.length) return { labels: [], datasets: [] };
   const labelKey = headers[0];
+  const labels = rows.map(r => String(r[labelKey] ?? ''));
+  const numericKeys = headers.slice(1).filter(h => rows.some(r => typeof r[h] === 'number' && !Number.isNaN(r[h])));
+  const colorPalette = generateColors(numericKeys.length);
+  const datasets = numericKeys.map((key, idx) => ({ label: key, data: rows.map(r => (typeof r[key] === 'number' ? r[key] : Number(r[key]) || 0)), ...colorPalette[idx] }));
+  return { type: options.type || 'line', data: { labels, datasets }, options: { ...defaultOptions, ...options, plugins: { ...defaultOptions.plugins, ...options.plugins, legend: { ...defaultOptions.plugins.legend, display: numericKeys.length > 1, ...options.plugins?.legend } } } };
+}
+
 export function createBarChartConfig(headers, rows, options = {}) {
   const config = createLineChartConfig(headers, rows, { ...options, type: 'bar' });
   config.options = { ...config.options, scales: { ...config.options.scales, y: { ...config.options.scales.y, beginAtZero: true } } };
@@ -70,9 +77,3 @@ export function setDefaultOptions(options) { defaultOptions = deepMerge(defaultO
 export function getDefaultOptions() { return { ...defaultOptions }; }
 
 export function resizeCharts(charts) { charts.forEach(chart => { if (chart && typeof chart.resize === 'function') chart.resize(); }); }
-  const labels = rows.map(r => String(r[labelKey] ?? ''));
-  const numericKeys = headers.slice(1).filter(h => rows.some(r => typeof r[h] === 'number' && !Number.isNaN(r[h])));
-  const colorPalette = generateColors(numericKeys.length);
-  const datasets = numericKeys.map((key, idx) => ({ label: key, data: rows.map(r => (typeof r[key] === 'number' ? r[key] : Number(r[key]) || 0)), ...colorPalette[idx] }));
-  return { type: options.type || 'line', data: { labels, datasets }, options: { ...defaultOptions, ...options, plugins: { ...defaultOptions.plugins, ...options.plugins, legend: { ...defaultOptions.plugins.legend, display: numericKeys.length > 1, ...options.plugins?.legend } } } };
-}

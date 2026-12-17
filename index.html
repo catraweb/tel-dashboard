@@ -140,148 +140,200 @@
   </div>
 
   <script>
-    // Ganti dengan URL Web App Google Apps Script Anda
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxYlS8hXDebRNv_LmFoLojhnI6uVhNczRIBMajmHJLBbuVcnx6kFHk5YPh5q1pJQqA/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxYlS8hXDebRNv_LmFoLojhnI6uVhNczRIBMajmHJLBbuVcnx6kFHk5YPh5q1pJQqA/exec';
 
-    const loginSection = document.getElementById('loginSection');
-    const dashboardSection = document.getElementById('dashboardSection');
-    const loginForm = document.getElementById('loginForm');
-    const loginBtn = document.getElementById('loginBtn');
-    const loginError = document.getElementById('loginError');
-    const statusText = document.getElementById('statusText');
-    const userBadge = document.getElementById('userBadge');
-    const refreshBtn = document.getElementById('refreshBtn');
-    const logoutBtn = document.getElementById('logoutBtn');
+  const loginSection = document.getElementById('loginSection');
+  const dashboardSection = document.getElementById('dashboardSection');
+  const loginForm = document.getElementById('loginForm');
+  const loginBtn = document.getElementById('loginBtn');
+  const loginError = document.getElementById('loginError');
+  const statusText = document.getElementById('statusText');
+  const userBadge = document.getElementById('userBadge');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const filterDateEl = document.getElementById('filterDate');
+  const filterModeEl = document.getElementById('filterMode');
 
-    let chartInstance = null;
+  let chartInstance = null;
 
-    async function callApi(payload) {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    }
-
-    function showLogin(message = '') {
-      sessionStorage.removeItem('p2tl_token');
-      sessionStorage.removeItem('p2tl_user');
-      loginError.textContent = message;
-      dashboardSection.classList.add('hidden');
-      loginSection.classList.remove('hidden');
-    }
-
-    function showDashboard(user) {
-      loginError.textContent = '';
-      loginSection.classList.add('hidden');
-      dashboardSection.classList.remove('hidden');
-      userBadge.textContent = user?.username ? `${user.username} (${user.role || 'user'})` : '';
-    }
-
-    loginForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const username = document.getElementById('username').value.trim();
-      const password = document.getElementById('password').value;
-
-      loginBtn.disabled = true;
-      loginError.textContent = 'Memverifikasi akun...';
-
-      try {
-        const result = await callApi({ action: 'login', username, password });
-        if (!result.ok) throw new Error(result.error || 'Login gagal');
-
-        sessionStorage.setItem('p2tl_token', result.token);
-        sessionStorage.setItem('p2tl_user', JSON.stringify(result.user || { username }));
-
-        document.getElementById('password').value = '';
-        showDashboard(result.user);
-        await loadVmHarian();
-      } catch (err) {
-        loginError.textContent = err.message;
-      } finally {
-        loginBtn.disabled = false;
-      }
+  async function callApi(payload) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
     });
-
-    const filterDateEl = document.getElementById('filterDate');
-const filterModeEl = document.getElementById('filterMode');
-
-async function loadVmHarian(dateStr = '', mode = '') {
-  const token = sessionStorage.getItem('p2tl_token');
-  if (!token) {
-    showLogin();
-    return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
   }
 
-  refreshBtn.disabled = true;
-  statusText.textContent = 'Memperbarui data VM HARIAN...';
+  function showLogin(message = '') {
+    sessionStorage.removeItem('p2tl_token');
+    sessionStorage.removeItem('p2tl_user');
+    loginError.textContent = message;
+    dashboardSection.classList.add('hidden');
+    loginSection.classList.remove('hidden');
+  }
 
-  try {
-    const data = await callApi({
-      action: 'getData',
-      token,
-      dateStr: dateStr || undefined,
-      mode: mode || undefined
-    });
+  function showDashboard(user) {
+    loginError.textContent = '';
+    loginSection.classList.add('hidden');
+    dashboardSection.classList.remove('hidden');
+    userBadge.textContent = user?.username ? `${user.username} (${user.role || 'user'})` : '';
+  }
 
-    if (data.unauthorized) {
-      showLogin('Sesi berakhir atau tidak valid. Silakan login kembali.');
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+
+    loginBtn.disabled = true;
+    loginError.textContent = 'Memverifikasi akun...';
+
+    try {
+      const result = await callApi({ action: 'login', username, password });
+      if (!result.ok) throw new Error(result.error || 'Login gagal');
+
+      sessionStorage.setItem('p2tl_token', result.token);
+      sessionStorage.setItem('p2tl_user', JSON.stringify(result.user || { username }));
+
+      document.getElementById('password').value = '';
+      showDashboard(result.user);
+      await loadVmHarian();
+    } catch (err) {
+      loginError.textContent = err.message;
+    } finally {
+      loginBtn.disabled = false;
+    }
+  });
+
+  async function loadVmHarian(dateStr = '', mode = '') {
+    const token = sessionStorage.getItem('p2tl_token');
+    if (!token) {
+      showLogin();
       return;
     }
-    if (!data.ok) {
-      throw new Error(data.error || 'Gagal mengambil data');
-    }
 
-    // Sinkronkan nilai aktif F1 & H1 ke kontrol frontend
-    if (data.filters?.date && /^\d{4}-\d{2}-\d{2}$/.test(data.filters.date)) {
-      filterDateEl.value = data.filters.date;
-    }
-    if (data.filters?.mode) {
-      filterModeEl.value = data.filters.mode;
-    }
+    refreshBtn.disabled = true;
+    statusText.textContent = 'Memperbarui data VM HARIAN...';
 
-    // Render tabel & chart menggunakan desain HTML/CSS dan Chart.js Anda sendiri
-    renderTable(data.mainTable.headers, data.mainTable.rows);
-    renderChart(data.mainTable.headers, data.mainTable.rows);
+    try {
+      const data = await callApi({
+        action: 'getData',
+        token,
+        dateStr: dateStr || undefined,
+        mode: mode || undefined
+      });
 
-    const waktu = new Date(data.updatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
-    statusText.textContent = `Mode: ${data.filters?.mode || '-'} | Tanggal: ${data.filters?.date || '-'} | Diperbarui: ${waktu} WIB`;
-  } catch (err) {
-    statusText.textContent = `Error: ${err.message}`;
-  } finally {
-    refreshBtn.disabled = false;
+      if (data.unauthorized) {
+        showLogin('Sesi berakhir atau tidak valid. Silakan login kembali.');
+        return;
+      }
+      if (!data.ok) {
+        throw new Error(data.error || 'Gagal mengambil data');
+      }
+
+      if (data.filters?.date && /^\d{4}-\d{2}-\d{2}$/.test(data.filters.date)) {
+        filterDateEl.value = data.filters.date;
+      }
+      if (data.filters?.mode) {
+        filterModeEl.value = data.filters.mode;
+      }
+
+      renderTable(data.mainTable.headers, data.mainTable.rows);
+      renderChart(data.mainTable.headers, data.mainTable.rows);
+
+      const waktu = new Date(data.updatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+      statusText.textContent = `Mode: ${data.filters?.mode || '-'} | Tanggal: ${data.filters?.date || '-'} | Diperbarui: ${waktu} WIB`;
+    } catch (err) {
+      statusText.textContent = `Error: ${err.message}`;
+    } finally {
+      refreshBtn.disabled = false;
+    }
   }
-}
 
-filterDateEl.addEventListener('change', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
-filterModeEl.addEventListener('change', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
-refreshBtn.addEventListener('click', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
+  function renderTable(headers, rows) {
+    const thead = document.querySelector('#dataTable thead');
+    const tbody = document.querySelector('#dataTable tbody');
+    if (!thead || !tbody) return;
 
-
-    function escapeHtml(str) {
-      return str
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
+    if (!Array.isArray(headers) || !headers.length || !Array.isArray(rows) || !rows.length) {
+      thead.innerHTML = '';
+      tbody.innerHTML = '<tr><td>Tidak ada data pada rentang tabel ini.</td></tr>';
+      return;
     }
 
-    refreshBtn.addEventListener('click', loadVmHarian);
-    logoutBtn.addEventListener('click', () => showLogin());
+    thead.innerHTML = '<tr>' + headers.map(h => `<th>${escapeHtml(String(h))}</th>`).join('') + '</tr>';
 
-    // Cek sesi saat halaman dibuka
-    const savedToken = sessionStorage.getItem('p2tl_token');
-    const savedUserRaw = sessionStorage.getItem('p2tl_user');
-    if (savedToken) {
-      let savedUser = null;
-      try { savedUser = savedUserRaw ? JSON.parse(savedUserRaw) : null; } catch (_) {}
-      showDashboard(savedUser);
-      loadVmHarian();
-    } else {
-      showLogin();
-    }
-  </script>
+    tbody.innerHTML = rows.map(row => {
+      const cells = headers.map(h => {
+        const val = row[h] ?? '';
+        const isNum = typeof val === 'number' && !Number.isNaN(val);
+        const text = isNum ? val.toLocaleString('id-ID') : escapeHtml(String(val));
+        return `<td class="${isNum ? 'num' : ''}">${text}</td>`;
+      }).join('');
+      return `<tr>${cells}</tr>`;
+    }).join('');
+  }
+
+  function renderChart(headers, rows) {
+    const canvas = document.getElementById('vmChart');
+    if (!canvas || typeof Chart === 'undefined') return;
+    if (!Array.isArray(headers) || !headers.length || !Array.isArray(rows) || !rows.length) return;
+
+    const labelKey = headers[0];
+    const labels = rows.map(r => String(r[labelKey] ?? ''));
+    const numericKeys = headers.slice(1).filter(h =>
+      rows.some(r => typeof r[h] === 'number' && !Number.isNaN(r[h]))
+    );
+
+    const datasets = numericKeys.map((key, idx) => {
+      const hue = (idx * 65) % 360;
+      return {
+        label: key,
+        data: rows.map(r => (typeof r[key] === 'number' ? r[key] : Number(r[key]) || 0)),
+        borderColor: `hsl(${hue}, 70%, 45%)`,
+        backgroundColor: `hsla(${hue}, 70%, 45%, 0.15)`,
+        tension: 0.25
+      };
+    });
+
+    const ctx = canvas.getContext('2d');
+    if (chartInstance) chartInstance.destroy();
+
+    chartInstance = new Chart(ctx, {
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false }
+      }
+    });
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  }
+
+  filterDateEl.addEventListener('change', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
+  filterModeEl.addEventListener('change', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
+  refreshBtn.addEventListener('click', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
+  logoutBtn.addEventListener('click', () => showLogin());
+
+  const savedToken = sessionStorage.getItem('p2tl_token');
+  const savedUserRaw = sessionStorage.getItem('p2tl_user');
+  if (savedToken) {
+    let savedUser = null;
+    try { savedUser = savedUserRaw ? JSON.parse(savedUserRaw) : null; } catch (_) {}
+    showDashboard(savedUser);
+    loadVmHarian();
+  } else {
+    showLogin();
+  }
+</script>
+
 </body>
 </html>

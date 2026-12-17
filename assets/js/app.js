@@ -60,10 +60,10 @@ export async function bootstrap() {
   initRouter(routes);
   onRouteChange(handleRouteChange);
   
-  // Redirect based on auth state
-  const isAuthed = !!getUser();
+  // Ensure hash exists - router will handle initial navigation via hashchange
   if (!window.location.hash) {
-    navigate(isAuthed ? '/p2tl' : '/login');
+    const isAuthed = !!getUser();
+    window.location.hash = `#${isAuthed ? '/p2tl' : '/login'}`;
   }
   
   console.log('App bootstrap complete');

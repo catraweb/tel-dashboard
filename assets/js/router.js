@@ -96,6 +96,9 @@ function handleHashChange() {
  * @private
  */
 function findRoute(path) {
+  // Treat empty path as root
+  if (!path || path === '') path = '/';
+  
   // Exact match first
   if (routes[path]) return routes[path];
   

@@ -1,0 +1,21 @@
+# Private backend code
+file_gs/
+
+# Build artifacts
+dist/
+build/
+
+# Dependencies
+node_modules/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

@@ -112,6 +112,11 @@
         <div id="statusText" class="meta">Menyiapkan data...</div>
       </div>
       <div class="topbar-actions">
+        <input id="filterDate" type="date" aria-label="Tanggal VM Harian" style="padding:8px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#fff;" />
+        <select id="filterMode" aria-label="Mode BEYOND atau KPI" style="padding:8px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#fff;">
+          <option value="BEYOND">BEYOND</option>
+          <option value="KPI">KPI</option>
+        </select>
         <span id="userBadge" class="meta"></span>
         <button id="refreshBtn" type="button" class="secondary">Refresh</button>
         <button id="logoutBtn" type="button" class="secondary">Logout</button>
@@ -200,88 +205,60 @@
       }
     });
 
-    async function loadVmHarian() {
-      const token = sessionStorage.getItem('p2tl_token');
-      if (!token) {
-        showLogin();
-        return;
-      }
+    const filterDateEl = document.getElementById('filterDate');
+const filterModeEl = document.getElementById('filterMode');
 
-      refreshBtn.disabled = true;
-      statusText.textContent = 'Mengambil data dari VM HARIAN...';
+async function loadVmHarian(dateStr = '', mode = '') {
+  const token = sessionStorage.getItem('p2tl_token');
+  if (!token) {
+    showLogin();
+    return;
+  }
 
-      try {
-        const data = await callApi({ action: 'getData', token });
+  refreshBtn.disabled = true;
+  statusText.textContent = 'Memperbarui data VM HARIAN...';
 
-        if (data.unauthorized) {
-          showLogin('Sesi berakhir atau tidak valid. Silakan login kembali.');
-          return;
-        }
-        if (!data.ok) {
-          throw new Error(data.error || 'Gagal mengambil data');
-        }
+  try {
+    const data = await callApi({
+      action: 'getData',
+      token,
+      dateStr: dateStr || undefined,
+      mode: mode || undefined
+    });
 
-        renderTable(data.headers, data.rows);
-        renderChart(data.headers, data.rows);
-
-        const waktu = new Date(data.updatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
-        statusText.textContent = `Sheet: ${data.sheet} | ${data.rows.length} baris | Diperbarui: ${waktu} WIB`;
-      } catch (err) {
-        statusText.textContent = `Error: ${err.message}`;
-      } finally {
-        refreshBtn.disabled = false;
-      }
+    if (data.unauthorized) {
+      showLogin('Sesi berakhir atau tidak valid. Silakan login kembali.');
+      return;
+    }
+    if (!data.ok) {
+      throw new Error(data.error || 'Gagal mengambil data');
     }
 
-    function renderTable(headers, rows) {
-      const thead = document.querySelector('#dataTable thead');
-      const tbody = document.querySelector('#dataTable tbody');
-
-      thead.innerHTML = '<tr>' + headers.map(h => `<th>${escapeHtml(h)}</th>`).join('') + '</tr>';
-
-      tbody.innerHTML = rows.map(row => {
-        const cells = headers.map(h => {
-          const val = row[h] ?? '';
-          const isNum = typeof val === 'number' && !Number.isNaN(val);
-          const text = isNum ? val.toLocaleString('id-ID') : escapeHtml(String(val));
-          return `<td class="${isNum ? 'num' : ''}">${text}</td>`;
-        }).join('');
-        return `<tr>${cells}</tr>`;
-      }).join('');
+    // Sinkronkan nilai aktif F1 & H1 ke kontrol frontend
+    if (data.filters?.date && /^\d{4}-\d{2}-\d{2}$/.test(data.filters.date)) {
+      filterDateEl.value = data.filters.date;
+    }
+    if (data.filters?.mode) {
+      filterModeEl.value = data.filters.mode;
     }
 
-    function renderChart(headers, rows) {
-      if (!headers.length || !rows.length) return;
+    // Render tabel & chart menggunakan desain HTML/CSS dan Chart.js Anda sendiri
+    renderTable(data.mainTable.headers, data.mainTable.rows);
+    renderChart(data.mainTable.headers, data.mainTable.rows);
 
-      const labelKey = headers[0];
-      const labels = rows.map(r => String(r[labelKey] ?? ''));
-      const numericKeys = headers.slice(1).filter(h =>
-        rows.some(r => typeof r[h] === 'number' && !Number.isNaN(r[h]))
-      );
+    const waktu = new Date(data.updatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+    statusText.textContent = `Mode: ${data.filters?.mode || '-'} | Tanggal: ${data.filters?.date || '-'} | Diperbarui: ${waktu} WIB`;
+  } catch (err) {
+    statusText.textContent = `Error: ${err.message}`;
+  } finally {
+    refreshBtn.disabled = false;
+  }
+}
 
-      const datasets = numericKeys.map((key, idx) => {
-        const hue = (idx * 65) % 360;
-        return {
-          label: key,
-          data: rows.map(r => (typeof r[key] === 'number' ? r[key] : Number(r[key]) || 0)),
-          borderColor: `hsl(${hue}, 70%, 45%)`,
-          backgroundColor: `hsla(${hue}, 70%, 45%, 0.15)`,
-          tension: 0.25
-        };
-      });
+filterDateEl.addEventListener('change', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
+filterModeEl.addEventListener('change', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
+refreshBtn.addEventListener('click', () => loadVmHarian(filterDateEl.value, filterModeEl.value));
 
-      const ctx = document.getElementById('vmChart').getContext('2d');
-      if (chartInstance) chartInstance.destroy();
-
-      chartInstance = new Chart(ctx, {
-        type: 'line',
-        data: { labels, datasets },
-        options: {
-          responsive: true,
-          interaction: { mode: 'index', intersect: false }
-        }
-      });
-    }
 
     function escapeHtml(str) {
       return str

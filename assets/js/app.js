@@ -9,6 +9,7 @@ import { mount as mountP2TL } from './modules/p2tl.js';
 import { mount as mountHarmet } from './modules/harmet.js';
 import { mount as mountAMR } from './modules/amr.js';
 import { mount as mountBPBL } from './modules/bpbl.js';
+import { mount as mountLogin } from './modules/login.js';
 import { cn } from './utils.js';
 
 const MODULES = {
@@ -16,6 +17,7 @@ const MODULES = {
   harmet: { id: 'harmet', label: 'Harmet', icon: 'zap', roles: ['viewer', 'admin'], mount: mountHarmet },
   amr: { id: 'amr', label: 'AMR', icon: 'cpu', roles: ['viewer', 'admin'], mount: mountAMR },
   bpbl: { id: 'bpbl', label: 'BPBL', icon: 'shield', roles: ['viewer', 'admin'], mount: mountBPBL },
+  login: { id: 'login', label: 'Login', icon: 'log-in', public: true, mount: mountLogin },
 };
 
 const MODULE_ORDER = ['p2tl', 'harmet', 'amr', 'bpbl'];
@@ -38,6 +40,7 @@ export async function bootstrap() {
   initAuth();
   renderHeader();
   
+  // Sidebar modules (exclude login)
   const sidebarModules = MODULE_ORDER.map(id => MODULES[id]).filter(Boolean);
   initSidebar({ modules: sidebarModules, activeId: 'p2tl', onNavigate: handleModuleNavigate });
   
@@ -45,19 +48,30 @@ export async function bootstrap() {
   if (user) updateUserInfo(user);
   
   onAuthChange(handleAuthChange);
-  window.addEventListener('p2tl:logout', () => logout());
+  window.addEventListener('p2tl:logout', handleLogout);
   window.addEventListener('p2tl:toast', (e) => showToast(e.detail.message, e.detail.type));
   
+  // Build routes - include login as public
   const routes = {};
   MODULE_ORDER.forEach(id => { const mod = MODULES[id]; if (mod) routes[`/${id}`] = { module: id, roles: mod.roles }; });
+  routes['/login'] = { module: 'login', public: true };
   routes['/'] = { module: 'p2tl', roles: ['viewer', 'admin'] };
   
   initRouter(routes);
   onRouteChange(handleRouteChange);
   
-  if (!window.location.hash) navigate('/p2tl');
+  // Redirect based on auth state
+  const isAuthed = !!getUser();
+  if (!window.location.hash) {
+    navigate(isAuthed ? '/p2tl' : '/login');
+  }
   
   console.log('App bootstrap complete');
+}
+
+function handleLogout() {
+  logout();
+  navigate('/login');
 }
 
 function renderHeader() {
@@ -104,22 +118,53 @@ function handleHeaderAction(action) {
 function handleAuthChange(event) {
   if (event.type === 'login') {
     updateUserInfo(event.user);
-    if (!window.location.hash || window.location.hash === '#/') navigate('/p2tl');
+    // If on login page, redirect to default module
+    if (window.location.hash === '#/login') navigate('/p2tl');
   } else if (event.type === 'logout') {
     if (currentModuleInstance) { currentModuleInstance.destroy(); currentModuleInstance = null; currentModule = null; }
-    window.location.reload();
+    // Navigation handled by handleLogout
   }
 }
 
 async function handleRouteChange(route) {
-  if (!route) { navigate('/p2tl'); return; }
+  if (!route) { navigate('/login'); return; }
   const moduleId = route.module;
   const moduleDef = MODULES[moduleId];
-  if (!moduleDef) { console.warn('Unknown module:', moduleId); navigate('/p2tl'); return; }
+  if (!moduleDef) { console.warn('Unknown module:', moduleId); navigate('/login'); return; }
+  
   const user = getUser();
-  const userRole = user?.role || 'viewer';
-  if (!moduleDef.roles.includes(userRole)) { showToast('Akses ditolak: Anda tidak memiliki izin untuk mengakses modul ini', 'error'); navigate('/p2tl'); return; }
-  setActiveModule(moduleId);
+  const isPublic = moduleDef.public === true;
+  
+  // Auth guard: redirect to login if not public and not authenticated
+  if (!isPublic && !user) {
+    navigate('/login');
+    return;
+  }
+  
+  // Role guard
+  if (!isPublic) {
+    const userRole = user?.role || 'viewer';
+    if (!moduleDef.roles.includes(userRole)) {
+      showToast('Akses ditolak: Anda tidak memiliki izin untuk mengakses modul ini', 'error');
+      navigate('/p2tl');
+      return;
+    }
+  }
+  
+  // Don't show sidebar for login page
+  const appShell = document.querySelector('.app-shell');
+  if (moduleId === 'login') {
+    appShell?.classList.add('login-page');
+    // Hide sidebar on login
+    document.getElementById('sidebar')?.classList.add('hidden');
+    document.getElementById('header')?.classList.add('hidden');
+  } else {
+    appShell?.classList.remove('login-page');
+    document.getElementById('sidebar')?.classList.remove('hidden');
+    document.getElementById('header')?.classList.remove('hidden');
+  }
+  
+  if (moduleId !== 'login') setActiveModule(moduleId);
   updateBreadcrumb(moduleDef.label);
   await loadModule(moduleId, route.params);
 }

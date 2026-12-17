@@ -32,6 +32,28 @@
 }
 
 /* ========================================
+   LOGIN PAGE LAYOUT
+   ======================================== */
+.app-shell.login-page {
+  grid-template-columns: 1fr;
+  grid-template-areas: "main";
+  overflow: auto;
+}
+
+.app-shell.login-page .sidebar,
+.app-shell.login-page .header {
+  display: none !important;
+}
+
+.app-shell.login-page .main-content {
+  grid-area: main;
+  padding: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: stretch;
+}
+
+/* ========================================
    SIDEBAR
    ======================================== */
 .sidebar {

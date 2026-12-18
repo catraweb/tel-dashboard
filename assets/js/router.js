@@ -30,6 +30,16 @@ export function navigate(hash) {
 }
 
 /**
+ * Dispatch the current hash route immediately (if any).
+ * Used after router init to process the initial URL route
+ * (e.g., page opened with #/p2tl) so guards run for it too.
+ */
+export function dispatch() {
+  if (!window.location.hash) return;
+  handleHashChange();
+}
+
+/**
  * Get current route params
  * @returns {Object}
  */

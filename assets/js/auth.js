@@ -6,7 +6,43 @@ import { apiLogin, apiCall } from './api.js';
 
 const TOKEN_KEY = 'p2tl_token';
 const USER_KEY = 'p2tl_user';
+const EXPIRY_KEY = 'p2tl_expiry';
 const AUTH_CHANGE_EVENT = 'p2tl:auth-change';
+
+// --- Session storage helpers (client-side sanity checks) ---
+// The server-side verify (verify action) remains the authoritative check;
+// these client checks only clear obviously invalid/expired sessions early.
+
+function isTokenStructurallyValid(token) {
+  return typeof token === 'string' && token.length >= 8;
+}
+
+function isTokenExpired() {
+  let exp = null;
+  try {
+    exp = Number(sessionStorage.getItem(EXPIRY_KEY) ?? localStorage.getItem(EXPIRY_KEY));
+  } catch {
+    exp = null;
+  }
+  if (!Number.isFinite(exp)) return false;
+  return exp <= Date.now();
+}
+
+function clearStoredSession() {
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem(EXPIRY_KEY);
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(EXPIRY_KEY);
+}
+
+function storeExpiry(expiresIn) {
+  if (!Number.isFinite(expiresIn)) return; // no expiry info; rely on server verify
+  const expiresAt = Date.now() + expiresIn * 1000;
+  sessionStorage.setItem(EXPIRY_KEY, String(expiresAt));
+  localStorage.setItem(EXPIRY_KEY, String(expiresAt));
+}
 
 let currentSession = null;
 let authListeners = [];
@@ -29,6 +65,12 @@ export function getSession() {
   }
   
   if (!token) return null;
+  
+  // Structural validation + client-side expiry check (server verify is authoritative)
+  if (!isTokenStructurallyValid(token) || isTokenExpired()) {
+    clearStoredSession();
+    return null;
+  }
   
   let user = null;
   try {
@@ -102,6 +144,7 @@ export async function login(username, password) {
   sessionStorage.setItem(USER_KEY, JSON.stringify(user));
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
+  storeExpiry(expiresIn);
   
   currentSession = { token, user };
   notifyAuthChange({ type: 'login', user });
@@ -118,10 +161,7 @@ export async function logout() {
     try { await apiCall('logout', { token }); } catch {} // best effort server-side revoke
   }
   
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(USER_KEY);
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  clearStoredSession();
   currentSession = null;
   notifyAuthChange({ type: 'logout' });
 }
@@ -139,27 +179,27 @@ export function requireAuth() {
 }
 
 /**
- * Subscribe to auth changes
- * @param {Function} callback - Called with { type: 'login'|'logout', user? }
- * @returns {Function} unsubscribe
+ * Storage change handler for cross-tab changes.
+ * Defined once at module scope so add/removeEventListener work correctly.
+ * @private
  */
+function handleStorageChange(e) {
+  if (e.key === TOKEN_KEY || e.key === USER_KEY) {
+    currentSession = null;
+    notifyAuthChange({ type: getSession() ? 'login' : 'logout', user: getUser() });
+  }
+}
+
 export function onAuthChange(callback) {
   authListeners.push(callback);
   
   // Also listen for storage changes (cross-tab)
-  const handleStorage = (e) => {
-    if (e.key === TOKEN_KEY || e.key === USER_KEY) {
-      currentSession = null;
-      notifyAuthChange({ type: getSession() ? 'login' : 'logout', user: getUser() });
-    }
-  };
-  
-  window.addEventListener('storage', handleStorage);
+  window.addEventListener('storage', handleStorageChange);
   
   return () => {
     const idx = authListeners.indexOf(callback);
     if (idx > -1) authListeners.splice(idx, 1);
-    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener('storage', handleStorageChange);
   };
 }
 
@@ -214,6 +254,7 @@ export async function initAuth() {
         currentSession = { ...session, user: result.user };
         sessionStorage.setItem(USER_KEY, JSON.stringify(result.user));
         localStorage.setItem(USER_KEY, JSON.stringify(result.user));
+        if (result.expiresIn) storeExpiry(result.expiresIn);
         notifyAuthChange({ type: 'login', user: result.user });
         return currentSession;
       } else {

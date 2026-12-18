@@ -182,8 +182,10 @@ async function loadData(forceRefresh = false) {
     // Fallback: show error in main content if toast container not ready
     setTimeout(() => {
       const toastContainer = document.getElementById('toastContainer');
-      if (toastContainer && toastContainer.children.length === 0 && mainContentEl) {
-        mainContentEl.innerHTML = `
+      if (toastContainer && toastContainer.children.length === 0) {
+        const mainContentEl = document.getElementById('mainContent');
+        if (mainContentEl) {
+          mainContentEl.innerHTML = `
           <div class="empty-state">
             <lucide-icon name="alert-triangle" class="empty-state__icon" aria-hidden="true"></lucide-icon>
             <h3 class="empty-state__title">Gagal memuat data</h3>
@@ -191,7 +193,8 @@ async function loadData(forceRefresh = false) {
             <button class="btn btn-primary mt-4" onclick="location.reload()">Coba Lagi</button>
           </div>
         `;
-        if (window.lucide) window.lucide.createIcons();
+          if (window.lucide) window.lucide.createIcons();
+        }
       }
     }, 1000);
   } finally {

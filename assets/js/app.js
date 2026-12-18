@@ -2,8 +2,8 @@
  * App Entry Point — Bootstrap, routing, module loading
  */
 
-import { initAuth, getSession, getUser, logout, onAuthChange, requireAuth } from './auth.js';
-import { initRouter, navigate, onRouteChange } from './router.js';
+import { initAuth, getSession, getUser, logout, onAuthChange } from './auth.js';
+import { initRouter, navigate, onRouteChange, dispatch } from './router.js';
 import { initSidebar, setActiveModule, updateUserInfo } from './sidebar.js';
 import { mount as mountP2TL } from './modules/p2tl.js';
 import { mount as mountHarmet } from './modules/harmet.js';
@@ -28,6 +28,7 @@ let mainContentEl = null;
 let headerEl = null;
 let toastContainer = null;
 let authInitialized = false;
+let shellInitialized = false;
 
 export async function bootstrap() {
   if (document.readyState === 'loading') {
@@ -46,13 +47,9 @@ export async function bootstrap() {
   
   hideAuthLoading();
   
-  // Render header after auth check (header needs user info)
-  renderHeader();
-
-  // Update user info in header if authenticated
-  const user = getUser();
-  if (user) updateUserInfo(user);
-
+  // Register auth/route/toast listeners regardless of auth state.
+  // The app shell (header/sidebar) is initialized later via ensureShell()
+  // only when a verified session exists.
   onAuthChange(handleAuthChange);
   window.addEventListener('p2tl:logout', handleLogout);
   window.addEventListener('p2tl:toast', (e) => showToast(e.detail.message, e.detail.type));
@@ -67,10 +64,16 @@ export async function bootstrap() {
   initRouter(routes);
   onRouteChange(handleRouteChange);
 
-  // Initialize sidebar ONLY after auth is verified
-  // Sidebar modules filtered by user role
-  const sidebarModules = MODULE_ORDER.map(id => MODULES[id]).filter(Boolean);
-  initSidebar({ modules: sidebarModules, activeId: 'p2tl', onNavigate: handleModuleNavigate });
+  // Initialize the app shell (header/sidebar) ONLY after auth is verified.
+  // While unauthenticated the shell stays hidden (shell-pending class,
+  // see index.html and assets/css/layout.css).
+  if (session) {
+    ensureShell();
+  }
+
+  // Process any route already present in the URL (e.g., #/p2tl) so the
+  // auth/role guards in handleRouteChange run for the initial route too.
+  dispatch();
 
   // Ensure hash exists - use navigate() so router handles it properly
   // Default to /login if not authenticated, auth guard in handleRouteChange will redirect
@@ -94,7 +97,25 @@ function showAuthLoading() {
 }
 
 function hideAuthLoading() {
-  // Loading will be replaced by route handler
+  // Remove the loading spinner from main content.
+  // The active route (if any) will render its own content.
+  if (mainContentEl) mainContentEl.innerHTML = '';
+}
+
+function ensureShell() {
+  if (shellInitialized) return;
+  const user = getUser();
+  if (!user) return;
+  shellInitialized = true;
+  // Remove the pending-shell class so the shell (sidebar/header) becomes visible
+  document.querySelector('.app-shell')?.classList.remove('shell-pending');
+  // Render header after auth check (header needs user info)
+  renderHeader();
+  // Update user info in header if authenticated
+  updateUserInfo(user);
+  // Initialize sidebar (modules filtered by user role)
+  const sidebarModules = MODULE_ORDER.map(id => MODULES[id]).filter(Boolean);
+  initSidebar({ modules: sidebarModules, activeId: 'p2tl', onNavigate: handleModuleNavigate });
 }
 
 async function handleLogout() {
@@ -154,11 +175,16 @@ async function handleHeaderAction(action) {
 function handleAuthChange(event) {
   if (event.type === 'login') {
     updateUserInfo(event.user);
+    // Make sure the app shell (header/sidebar) is initialized for the new session
+    ensureShell();
     // If on login page, redirect to default module
     if (window.location.hash === '#/login') navigate('/p2tl');
   } else if (event.type === 'logout') {
     if (currentModuleInstance) { currentModuleInstance.destroy(); currentModuleInstance = null; currentModule = null; }
-    // Navigation handled by handleLogout
+    // Reset shell state so a subsequent login re-initializes it
+    shellInitialized = false;
+    // Navigation handled by handleLogout; for cross-tab logout ensure we end on login
+    if (window.location.hash !== '#/login') navigate('/login');
   }
 }
 async function handleRouteChange(route) {

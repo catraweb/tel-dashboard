@@ -31,9 +31,17 @@
   .app-shell.sidebar-collapsed { grid-template-columns: 1fr; }
 }
 
-/* ========================================
+/* =======================================
    LOGIN PAGE LAYOUT
-   ======================================== */
+   ======================================= */
+
+/* App shell is hidden until auth is verified (see app.js bootstrap).
+   Prevents unauthenticated users from seeing the sidebar/header shell. */
+.app-shell.shell-pending .sidebar,
+.app-shell.shell-pending .header {
+  display: none !important;
+}
+
 .app-shell.login-page {
   grid-template-columns: 1fr;
   grid-template-areas: "main";

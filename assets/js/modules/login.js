@@ -26,9 +26,9 @@ async function handleSubmit(e) {
   if (!username || !password) { showError('Username dan password wajib diisi'); return; }
   setLoading(true); clearError();
   try {
-    const result = await login(username, password);
-    if (result.ok) { showError('', false); navigate('/p2tl'); }
-    else { showError(result.error || 'Login gagal'); }
+    // login() throws when credentials are rejected
+    await login(username, password);
+    navigate('/p2tl');
   } catch (err) { console.error('Login error:', err); showError(err.message || 'Terjadi kesalahan. Silakan coba lagi.'); }
   finally { setLoading(false); }
 }
@@ -57,7 +57,7 @@ function getLoginHTML() {
   return `
     <div class="login-shell">
       <aside class="login-brand" aria-hidden="true">
-        <div class="login-brand__bg" style="background-image: url('/assets/img/auth_bg.png');"></div>
+        <div class="login-brand__bg" style="background-image: url('assets/img/auth_bg.png');"></div>
         <div class="login-brand__content">
           <div class="login-brand__logo"><lucide-icon name="zap" aria-hidden="true"></lucide-icon></div>
           <h1 class="login-brand__title">Monitoring P2TL SKW</h1>

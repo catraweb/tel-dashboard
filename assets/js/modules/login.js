@@ -25,7 +25,7 @@ function getLoginHTML() {
   return `
     <div class="login-shell">
       <aside class="login-brand" aria-hidden="true">
-        <div class="login-brand__bg" style="background-image: url('assets/img/auth_bg.png');"></div>
+        <div class="login-brand__bg" style="background-image: url('/assets/img/auth_bg.png');"></div>
         <div class="login-brand__content">
           <div class="login-brand__logo"><lucide-icon name="zap" aria-hidden="true"></lucide-icon></div>
           <h1 class="login-brand__title">Monitoring P2TL SKW</h1>

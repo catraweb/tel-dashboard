@@ -1,5 +1,9 @@
 /**
  * API Client — Fetch wrapper for Google Apps Script backend
+ * 
+ * ⚠️ SECURITY NOTE: API_URL is exposed in client bundle.
+ * For production, consider using a proxy or environment variable injection.
+ * Ensure Apps Script deployment is set to "Anyone" for CORS.
  */
 
 export const API_URL = 'https://script.google.com/macros/s/AKfycbxYlS8hXDebRNv_LmFoLojhnI6uVhNczRIBMajmHJLBbuVcnx6kFHk5YPh5q1pJQqA/exec';

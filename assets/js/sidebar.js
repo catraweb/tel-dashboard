@@ -37,6 +37,11 @@ export function initSidebar({ modules: modList, activeId, onNavigate }) {
     return;
   }
   
+  // Guard: toggleBtn may not exist on login page
+  if (!toggleBtn) {
+    console.debug('Sidebar toggle button not found (expected on login page)');
+  }
+  
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored !== null) isCollapsed = stored === 'true';
   

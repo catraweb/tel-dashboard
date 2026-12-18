@@ -16,7 +16,8 @@ const ROUTE_CHANGE_EVENT = 'p2tl:route-change';
 export function initRouter(routeDefs) {
   routes = routeDefs;
   window.addEventListener('hashchange', handleHashChange);
-  handleHashChange(); // Initial load
+  // Don't call handleHashChange() here - let the natural hashchange event fire
+  // Initial navigation is triggered by app.js setting window.location.hash
 }
 
 /**

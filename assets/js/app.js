@@ -32,40 +32,41 @@ export async function bootstrap() {
   if (document.readyState === 'loading') {
     await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve));
   }
-  
+
   mainContentEl = document.getElementById('mainContent');
   headerEl = document.getElementById('header');
   toastContainer = document.getElementById('toastContainer');
-  
+
   initAuth();
   renderHeader();
-  
+
   // Sidebar modules (exclude login)
   const sidebarModules = MODULE_ORDER.map(id => MODULES[id]).filter(Boolean);
   initSidebar({ modules: sidebarModules, activeId: 'p2tl', onNavigate: handleModuleNavigate });
-  
+
   const user = getUser();
   if (user) updateUserInfo(user);
-  
+
   onAuthChange(handleAuthChange);
   window.addEventListener('p2tl:logout', handleLogout);
   window.addEventListener('p2tl:toast', (e) => showToast(e.detail.message, e.detail.type));
-  
+
   // Build routes - include login as public
   const routes = {};
   MODULE_ORDER.forEach(id => { const mod = MODULES[id]; if (mod) routes[`/${id}`] = { module: id, roles: mod.roles }; });
   routes['/login'] = { module: 'login', public: true };
   routes['/'] = { module: 'p2tl', roles: ['viewer', 'admin'] };
-  
+
+  // Initialize router FIRST, then set initial hash
   initRouter(routes);
   onRouteChange(handleRouteChange);
-  
-  // Ensure hash exists - router will handle initial navigation via hashchange
+
+  // Ensure hash exists - use navigate() so router handles it properly
   if (!window.location.hash) {
     const isAuthed = !!getUser();
-    window.location.hash = `#${isAuthed ? '/p2tl' : '/login'}`;
+    navigate(isAuthed ? '/p2tl' : '/login');
   }
-  
+
   console.log('App bootstrap complete');
 }
 
@@ -79,6 +80,7 @@ function renderHeader() {
   headerEl.innerHTML = `
     <div class="header-left">
       <button id="mobileMenuBtn" class="header-menu-btn" aria-label="Toggle menu" aria-expanded="false"><lucide-icon name="menu" aria-hidden="true"></lucide-icon></button>
+      <button id="sidebarToggle" class="header-menu-btn" aria-label="Collapse sidebar" aria-expanded="true"><lucide-icon name="chevron-left" aria-hidden="true"></lucide-icon></button>
       <nav class="header-breadcrumb" aria-label="Breadcrumb">
         <span class="header-breadcrumb__item"><lucide-icon name="home" aria-hidden="true"></lucide-icon></span>
         <span class="header-breadcrumb__separator" aria-hidden="true">/</span>
@@ -100,13 +102,20 @@ function renderHeader() {
     </div>
   `;
   if (window.lucide) window.lucide.createIcons();
-  
+
   const dropdown = document.getElementById('headerUserDropdown');
   if (dropdown) {
     const trigger = dropdown.querySelector('.btn');
     const menu = dropdown.querySelector('.dropdown-menu');
     trigger?.addEventListener('click', (e) => { e.stopPropagation(); dropdown.classList.toggle('is-open'); trigger.setAttribute('aria-expanded', dropdown.classList.contains('is-open')); });
     menu?.addEventListener('click', (e) => { const item = e.target.closest('.dropdown-item'); if (item) { const action = item.dataset.action; dropdown.classList.remove('is-open'); trigger.setAttribute('aria-expanded', 'false'); handleHeaderAction(action); } });
+    document.addEventListener('click', (e) => { if (!dropdown.contains(e.target)) { dropdown.classList.remove('is-open'); trigger?.setAttribute('aria-expanded', 'false'); } });
+  }
+
+  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+  if (mobileMenuBtn) { mobileMenuBtn.addEventListener('click', () => { const sidebar = document.getElementById('sidebar'); const backdrop = document.getElementById('sidebarBackdrop'); const isOpen = sidebar?.classList.toggle('is-open'); backdrop?.classList.toggle('is-visible', isOpen); mobileMenuBtn.setAttribute('aria-expanded', isOpen); document.body.style.overflow = isOpen ? 'hidden' : ''; }); }
+}
+
 function handleHeaderAction(action) {
   switch (action) {
     case 'logout': logout(); break;
@@ -125,22 +134,21 @@ function handleAuthChange(event) {
     // Navigation handled by handleLogout
   }
 }
-
 async function handleRouteChange(route) {
   if (!route) { navigate('/login'); return; }
   const moduleId = route.module;
   const moduleDef = MODULES[moduleId];
   if (!moduleDef) { console.warn('Unknown module:', moduleId); navigate('/login'); return; }
-  
+
   const user = getUser();
   const isPublic = moduleDef.public === true;
-  
+
   // Auth guard: redirect to login if not public and not authenticated
   if (!isPublic && !user) {
     navigate('/login');
     return;
   }
-  
+
   // Role guard
   if (!isPublic) {
     const userRole = user?.role || 'viewer';
@@ -150,20 +158,19 @@ async function handleRouteChange(route) {
       return;
     }
   }
-  
-  // Don't show sidebar for login page
+
+  // Handle login page layout via app-shell class (CSS handles hiding sidebar/header)
   const appShell = document.querySelector('.app-shell');
-  if (moduleId === 'login') {
-    appShell?.classList.add('login-page');
-    // Hide sidebar on login
-    document.getElementById('sidebar')?.classList.add('hidden');
-    document.getElementById('header')?.classList.add('hidden');
-  } else {
-    appShell?.classList.remove('login-page');
+  const isLoginPage = moduleId === 'login';
+  appShell?.classList.toggle('login-page', isLoginPage);
+
+  // Sidebar/header visibility handled by CSS .app-shell.login-page .sidebar { display: none }
+  // But we also need to ensure they're shown on non-login pages
+  if (!isLoginPage) {
     document.getElementById('sidebar')?.classList.remove('hidden');
     document.getElementById('header')?.classList.remove('hidden');
   }
-  
+
   if (moduleId !== 'login') setActiveModule(moduleId);
   updateBreadcrumb(moduleDef.label);
   await loadModule(moduleId, route.params);
@@ -196,10 +203,8 @@ function showToast(message, type = 'info') {
 
 function escapeHtml(str) { if (str === null || str === undefined) return ''; return String(str).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;'); }
 
-if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', bootstrap); } else { bootstrap(); }
-    document.addEventListener('click', (e) => { if (!dropdown.contains(e.target)) { dropdown.classList.remove('is-open'); trigger?.setAttribute('aria-expanded', 'false'); } });
-  }
-  
-  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
-  if (mobileMenuBtn) { mobileMenuBtn.addEventListener('click', () => { const sidebar = document.getElementById('sidebar'); const backdrop = document.getElementById('sidebarBackdrop'); const isOpen = sidebar?.classList.toggle('is-open'); backdrop?.classList.toggle('is-visible', isOpen); mobileMenuBtn.setAttribute('aria-expanded', isOpen); document.body.style.overflow = isOpen ? 'hidden' : ''; }); }
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+  bootstrap();
 }

@@ -173,8 +173,27 @@ async function loadData(forceRefresh = false) {
     
   } catch (error) {
     console.error('Load data error:', error);
-    statusEl.textContent = `Error: ${error.message}`;
-    showToast('Gagal memuat data: ' + error.message, 'error');
+    const errMsg = error instanceof Error ? error.message : 'Unknown error';
+    statusEl.textContent = `Error: ${errMsg}`;
+    
+    // Try toast first, fallback to inline error display
+    showToast('Gagal memuat data: ' + errMsg, 'error');
+    
+    // Fallback: show error in main content if toast container not ready
+    setTimeout(() => {
+      const toastContainer = document.getElementById('toastContainer');
+      if (toastContainer && toastContainer.children.length === 0 && mainContentEl) {
+        mainContentEl.innerHTML = `
+          <div class="empty-state">
+            <lucide-icon name="alert-triangle" class="empty-state__icon" aria-hidden="true"></lucide-icon>
+            <h3 class="empty-state__title">Gagal memuat data</h3>
+            <p class="empty-state__description">${escapeHtml(errMsg)}</p>
+            <button class="btn btn-primary mt-4" onclick="location.reload()">Coba Lagi</button>
+          </div>
+        `;
+        if (window.lucide) window.lucide.createIcons();
+      }
+    }, 1000);
   } finally {
     isLoading = false;
     setLoadingState(false);

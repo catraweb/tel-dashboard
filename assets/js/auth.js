@@ -18,8 +18,14 @@ let authListeners = [];
 export function getSession() {
   if (currentSession) return currentSession;
   
-  const token = sessionStorage.getItem(TOKEN_KEY);
-  const userRaw = sessionStorage.getItem(USER_KEY);
+  // Try sessionStorage first, fallback to localStorage for GitHub Pages persistence
+  let token = sessionStorage.getItem(TOKEN_KEY);
+  let userRaw = sessionStorage.getItem(USER_KEY);
+  
+  if (!token) {
+    token = localStorage.getItem(TOKEN_KEY);
+    userRaw = localStorage.getItem(USER_KEY);
+  }
   
   if (!token) return null;
   
@@ -73,8 +79,11 @@ export async function login(username, password) {
   
   const { token, user, expiresIn } = result;
   
+  // Store in both sessionStorage and localStorage for GitHub Pages persistence
   sessionStorage.setItem(TOKEN_KEY, token);
   sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
   
   currentSession = { token, user };
   notifyAuthChange({ type: 'login', user });
@@ -88,6 +97,8 @@ export async function login(username, password) {
 export function logout() {
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(USER_KEY);
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
   currentSession = null;
   notifyAuthChange({ type: 'logout' });
 }

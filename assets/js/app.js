@@ -27,6 +27,7 @@ let currentModuleInstance = null;
 let mainContentEl = null;
 let headerEl = null;
 let toastContainer = null;
+let authInitialized = false;
 
 export async function bootstrap() {
   if (document.readyState === 'loading') {
@@ -37,13 +38,18 @@ export async function bootstrap() {
   headerEl = document.getElementById('header');
   toastContainer = document.getElementById('toastContainer');
 
-  initAuth();
+  // Show loading state while verifying auth
+  showAuthLoading();
+
+  // Initialize auth and verify token with backend (fail-closed)
+  const session = await initAuth();
+  
+  hideAuthLoading();
+  
+  // Render header after auth check (header needs user info)
   renderHeader();
 
-  // Sidebar modules (exclude login)
-  const sidebarModules = MODULE_ORDER.map(id => MODULES[id]).filter(Boolean);
-  initSidebar({ modules: sidebarModules, activeId: 'p2tl', onNavigate: handleModuleNavigate });
-
+  // Update user info in header if authenticated
   const user = getUser();
   if (user) updateUserInfo(user);
 
@@ -57,21 +63,42 @@ export async function bootstrap() {
   routes['/login'] = { module: 'login', public: true };
   routes['/'] = { module: 'p2tl', roles: ['viewer', 'admin'] };
 
-  // Initialize router FIRST, then set initial hash
+  // Initialize router
   initRouter(routes);
   onRouteChange(handleRouteChange);
 
+  // Initialize sidebar ONLY after auth is verified
+  // Sidebar modules filtered by user role
+  const sidebarModules = MODULE_ORDER.map(id => MODULES[id]).filter(Boolean);
+  initSidebar({ modules: sidebarModules, activeId: 'p2tl', onNavigate: handleModuleNavigate });
+
   // Ensure hash exists - use navigate() so router handles it properly
+  // Default to /login if not authenticated, auth guard in handleRouteChange will redirect
   if (!window.location.hash) {
     const isAuthed = !!getUser();
     navigate(isAuthed ? '/p2tl' : '/login');
   }
 
+  authInitialized = true;
   console.log('App bootstrap complete');
 }
 
-function handleLogout() {
-  logout();
+function showAuthLoading() {
+  if (mainContentEl) {
+    mainContentEl.innerHTML = `
+      <div class="flex items-center justify-center" style="min-height: 200px;">
+        <div class="spinner spinner-lg"></div>
+      </div>
+    `;
+  }
+}
+
+function hideAuthLoading() {
+  // Loading will be replaced by route handler
+}
+
+async function handleLogout() {
+  await logout();
   navigate('/login');
 }
 
@@ -116,9 +143,9 @@ function renderHeader() {
   if (mobileMenuBtn) { mobileMenuBtn.addEventListener('click', () => { const sidebar = document.getElementById('sidebar'); const backdrop = document.getElementById('sidebarBackdrop'); const isOpen = sidebar?.classList.toggle('is-open'); backdrop?.classList.toggle('is-visible', isOpen); mobileMenuBtn.setAttribute('aria-expanded', isOpen); document.body.style.overflow = isOpen ? 'hidden' : ''; }); }
 }
 
-function handleHeaderAction(action) {
+async function handleHeaderAction(action) {
   switch (action) {
-    case 'logout': logout(); break;
+    case 'logout': await logout(); break;
     case 'profile': console.log('Profile clicked'); break;
     case 'settings': console.log('Settings clicked'); break;
   }

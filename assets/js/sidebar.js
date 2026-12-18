@@ -3,6 +3,7 @@
  */
 
 import { cn } from './utils.js';
+import { getUser } from './auth.js';
 
 const STORAGE_KEY = 'p2tl_sidebar_collapsed';
 const SIDEBAR_OPEN_CLASS = 'is-open';
@@ -24,7 +25,14 @@ let toggleBtn = null;
  * @param {Function} options.onNavigate - Callback when module clicked
  */
 export function initSidebar({ modules: modList, activeId, onNavigate }) {
-  modules = modList;
+  // Filter modules by user role
+  const user = getUser();
+  modules = modList.filter(mod => {
+    if (!mod.roles) return true;
+    if (!user?.role) return false;
+    return mod.roles.includes(user.role);
+  });
+  
   activeModuleId = activeId;
   
   sidebarEl = document.getElementById('sidebar');

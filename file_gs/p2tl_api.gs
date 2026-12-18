@@ -1,6 +1,14 @@
 const P2TL_USER_SHEET = "USERS";
 const P2TL_TOKEN_TTL = 14400; // 4 jam dalam detik
 
+// Allowed origins for CORS - UPDATE THESE FOR YOUR DEPLOYMENT
+const ALLOWED_ORIGINS = [
+  'https://YOUR_GITHUB_USERNAME.github.io',  // Replace with your GitHub Pages URL
+  'http://localhost:3000',                    // Vite dev server
+  'http://127.0.0.1:5500',                    // VS Code Live Server
+  'http://localhost:5500',                    // VS Code Live Server alt
+];
+
 function p2tlHashPassword(password, salt) {
   const raw = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
@@ -85,6 +93,49 @@ function p2tlHandleLogin(username, password) {
   });
 }
 
+/**
+ * Verify token validity (server-side session check)
+ * @param {string} token
+ * @returns {Object} { ok, user, expiresIn }
+ */
+function p2tlHandleVerify(token) {
+  if (!token) {
+    return p2tlJsonResponse({
+      ok: false,
+      unauthorized: true,
+      error: "Token tidak ada.",
+    });
+  }
+
+  const sessionRaw = CacheService.getScriptCache().get(`p2tl_sess_${token}`);
+  if (!sessionRaw) {
+    return p2tlJsonResponse({
+      ok: false,
+      unauthorized: true,
+      error: "Sesi habis atau tidak valid.",
+    });
+  }
+
+  const session = JSON.parse(sessionRaw);
+  return p2tlJsonResponse({
+    ok: true,
+    user: { username: session.username, role: session.role },
+    expiresIn: P2TL_TOKEN_TTL,
+  });
+}
+
+/**
+ * Logout - revoke server-side session
+ * @param {string} token
+ * @returns {Object} { ok }
+ */
+function p2tlHandleLogout(token) {
+  if (token) {
+    CacheService.getScriptCache().remove(`p2tl_sess_${token}`);
+  }
+  return p2tlJsonResponse({ ok: true });
+}
+
 function p2tlJsonResponse(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(
     ContentService.MimeType.JSON,
@@ -102,8 +153,28 @@ const MAIN_TBL = { startRow: 5, endRow: 13, startCol: 3, endCol: 13 };
 // Rentang tabel harian: baris 29-30 (header) s.d. baris 37 (total), kolom C (3) s.d. M (13)
 const DAILY_TBL = { startRow: 29, endRow: 37, startCol: 3, endCol: 13 };
 
+/**
+ * Validate request origin
+ * @param {Object} e - Apps Script event object
+ * @returns {boolean} true if allowed
+ */
+function p2tlValidateOrigin(e) {
+  const origin = e.headers?.origin;
+  if (!origin) return true; // Allow if no origin header (e.g., server-to-server)
+  return ALLOWED_ORIGINS.includes(origin);
+}
+
 function p2tlHandlePost(e) {
   if (!e || !e.postData || !e.postData.contents) return null;
+
+  // Validate origin
+  if (!p2tlValidateOrigin(e)) {
+    return p2tlJsonResponse({
+      ok: false,
+      unauthorized: true,
+      error: "Origin tidak diizinkan: " + (e.headers?.origin || 'unknown'),
+    });
+  }
 
   let body;
   try {
@@ -119,6 +190,14 @@ function p2tlHandlePost(e) {
 
   if (action === "getData") {
     return p2tlHandleGetData(body.token, body.dateStr, body.mode);
+  }
+
+  if (action === "verify") {
+    return p2tlHandleVerify(body.token);
+  }
+
+  if (action === "logout") {
+    return p2tlHandleLogout(body.token);
   }
 
   return null;

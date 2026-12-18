@@ -2,7 +2,7 @@
  * Authentication Module — Session management, login, logout, guards
  */
 
-import { apiLogin } from './api.js';
+import { apiLogin, apiCall } from './api.js';
 
 const TOKEN_KEY = 'p2tl_token';
 const USER_KEY = 'p2tl_user';
@@ -10,6 +10,7 @@ const AUTH_CHANGE_EVENT = 'p2tl:auth-change';
 
 let currentSession = null;
 let authListeners = [];
+let verifyPromise = null; // prevent duplicate verify calls
 
 /**
  * Get current session from storage
@@ -65,6 +66,23 @@ export function getToken() {
 }
 
 /**
+ * Verify token with backend (server-side session validation)
+ * @returns {Promise<Object>} { ok, user, expiresIn }
+ */
+async function verifyToken() {
+  const token = getToken();
+  if (!token) return { ok: false, error: 'No token' };
+  
+  try {
+    const result = await apiCall('verify', { token });
+    return result;
+  } catch (error) {
+    console.error('Token verification failed:', error);
+    return { ok: false, error: error.message };
+  }
+}
+
+/**
  * Login with username and password
  * @param {string} username 
  * @param {string} password 
@@ -92,9 +110,14 @@ export async function login(username, password) {
 }
 
 /**
- * Logout current user
+ * Logout current user (client + server)
  */
-export function logout() {
+export async function logout() {
+  const token = getToken();
+  if (token) {
+    try { await apiCall('logout', { token }); } catch {} // best effort server-side revoke
+  }
+  
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(USER_KEY);
   localStorage.removeItem(TOKEN_KEY);
@@ -167,13 +190,48 @@ export function hasRole(roles) {
 
 /**
  * Initialize auth - call on app bootstrap
+ * Verifies token with backend (fail-closed)
+ * @returns {Promise<Object|null>} session if verified, null otherwise
  */
-export function initAuth() {
+export async function initAuth() {
   const session = getSession();
-  if (session?.token) {
-    notifyAuthChange({ type: 'login', user: session.user });
+  
+  if (!session?.token) {
+    return null;
   }
-  return session;
+  
+  // Prevent duplicate verify calls
+  if (verifyPromise) {
+    return verifyPromise;
+  }
+  
+  verifyPromise = (async () => {
+    try {
+      const result = await verifyToken();
+      
+      if (result.ok && result.user) {
+        // Update stored user info from server
+        currentSession = { ...session, user: result.user };
+        sessionStorage.setItem(USER_KEY, JSON.stringify(result.user));
+        localStorage.setItem(USER_KEY, JSON.stringify(result.user));
+        notifyAuthChange({ type: 'login', user: result.user });
+        return currentSession;
+      } else {
+        // Token invalid/expired - clear storage
+        await logout();
+        return null;
+      }
+    } catch (error) {
+      console.error('Auth init verification error:', error);
+      // Fail-closed: on network error, don't assume valid
+      await logout();
+      return null;
+    } finally {
+      verifyPromise = null;
+    }
+  })();
+  
+  return verifyPromise;
 }
 
 export { AUTH_CHANGE_EVENT };

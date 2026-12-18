@@ -13,12 +13,44 @@ let errorEl = null;
 let usernameInput = null;
 let passwordInput = null;
 
-export function mount(container) {
-  container.innerHTML = getLoginHTML();
-  if (window.lucide) window.lucide.createIcons();
-  bindEvents();
-  setTimeout(() => usernameInput?.focus(), 100);
-  return { destroy: cleanup };
+function cleanup() {
+  loginForm?.removeEventListener('submit', handleSubmit);
+  usernameInput?.removeEventListener('input', clearError);
+  passwordInput?.removeEventListener('input', clearError);
+}
+
+async function handleSubmit(e) {
+  e.preventDefault();
+  const username = usernameInput?.value?.trim() ?? '';
+  const password = passwordInput?.value ?? '';
+  if (!username || !password) { showError('Username dan password wajib diisi'); return; }
+  setLoading(true); clearError();
+  try {
+    const result = await login(username, password);
+    if (result.ok) { showError('', false); navigate('/p2tl'); }
+    else { showError(result.error || 'Login gagal'); }
+  } catch (err) { console.error('Login error:', err); showError(err.message || 'Terjadi kesalahan. Silakan coba lagi.'); }
+  finally { setLoading(false); }
+}
+
+function setLoading(loading) {
+  if (!submitBtn) return;
+  submitBtn.disabled = loading;
+  const btnText = submitBtn.querySelector('.btn-text');
+  const btnLoader = submitBtn.querySelector('.btn-loader');
+  if (btnText) btnText.style.display = loading ? 'none' : 'inline';
+  if (btnLoader) btnLoader.style.display = loading ? 'inline-flex' : 'none';
+}
+
+function showError(message, isError = true) {
+  if (!errorEl) return;
+  errorEl.textContent = message;
+  errorEl.style.display = message ? 'block' : 'none';
+  errorEl.className = `form-error ${isError ? 'form-error--visible' : ''}`;
+}
+
+function clearError() {
+  if (errorEl) { errorEl.textContent = ''; errorEl.style.display = 'none'; errorEl.className = 'form-error'; }
 }
 
 function getLoginHTML() {
@@ -70,47 +102,16 @@ function bindEvents() {
   submitBtn = document.getElementById('loginSubmit');
   errorEl = document.getElementById('loginError');
   usernameInput = document.getElementById('username');
-async function handleSubmit(e) {
-  e.preventDefault();
-  const username = usernameInput?.value?.trim() ?? '';
-  const password = passwordInput?.value ?? '';
-  if (!username || !password) { showError('Username dan password wajib diisi'); return; }
-  setLoading(true); clearError();
-  try {
-    const result = await login(username, password);
-    if (result.ok) { showError('', false); navigate('/p2tl'); }
-    else { showError(result.error || 'Login gagal'); }
-  } catch (err) { console.error('Login error:', err); showError(err.message || 'Terjadi kesalahan. Silakan coba lagi.'); }
-  finally { setLoading(false); }
-}
-
-function setLoading(loading) {
-  if (!submitBtn) return;
-  submitBtn.disabled = loading;
-  const btnText = submitBtn.querySelector('.btn-text');
-  const btnLoader = submitBtn.querySelector('.btn-loader');
-  if (btnText) btnText.style.display = loading ? 'none' : 'inline';
-  if (btnLoader) btnLoader.style.display = loading ? 'inline-flex' : 'none';
-}
-
-function showError(message, isError = true) {
-  if (!errorEl) return;
-  errorEl.textContent = message;
-  errorEl.style.display = message ? 'block' : 'none';
-  errorEl.className = `form-error ${isError ? 'form-error--visible' : ''}`;
-}
-
-function clearError() {
-  if (errorEl) { errorEl.textContent = ''; errorEl.style.display = 'none'; errorEl.className = 'form-error'; }
-}
-
-function cleanup() {
-  loginForm?.removeEventListener('submit', handleSubmit);
-  usernameInput?.removeEventListener('input', clearError);
-  passwordInput?.removeEventListener('input', clearError);
-}
   passwordInput = document.getElementById('password');
   loginForm?.addEventListener('submit', handleSubmit);
   usernameInput?.addEventListener('input', clearError);
   passwordInput?.addEventListener('input', clearError);
+}
+
+export function mount(container) {
+  container.innerHTML = getLoginHTML();
+  if (window.lucide) window.lucide.createIcons();
+  bindEvents();
+  setTimeout(() => usernameInput?.focus(), 100);
+  return { destroy: cleanup };
 }

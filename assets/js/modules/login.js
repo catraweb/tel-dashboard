@@ -7,6 +7,10 @@ import { login } from '../auth.js';
 import { navigate } from '../router.js';
 import { escapeHtml } from '../utils.js';
 
+// Resolve the login background relative to this module's URL so it works
+// regardless of the page URL (trailing slash, base path, etc.).
+const AUTH_BG_URL = new URL('../../img/auth_bg.png', import.meta.url).href;
+
 let loginForm = null;
 let submitBtn = null;
 let errorEl = null;
@@ -57,7 +61,7 @@ function getLoginHTML() {
   return `
     <div class="login-shell">
       <aside class="login-brand" aria-hidden="true">
-        <div class="login-brand__bg" style="background-image: url('assets/img/auth_bg.png');"></div>
+        <div class="login-brand__bg" style="background-image: url('${AUTH_BG_URL}');"></div>
         <div class="login-brand__content">
           <div class="login-brand__logo"><lucide-icon name="zap" aria-hidden="true"></lucide-icon></div>
           <h1 class="login-brand__title">Monitoring P2TL SKW</h1>

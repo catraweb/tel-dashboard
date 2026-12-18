@@ -19,7 +19,7 @@ jobs:
 
       - name: Inject API_URL
         run: |
-          sed -i "s|__GAS_API_URL__|${{ secrets.GAS_API_URL }}|g" tel-dashboard/assets/js/api.js
+          sed -i "s|__GAS_API_URL__|${{ secrets.GAS_API_URL }}|g" assets/js/api.js
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
@@ -27,7 +27,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./tel-dashboard
+          path: .
 
       - name: Deploy to GitHub Pages
         id: deployment
